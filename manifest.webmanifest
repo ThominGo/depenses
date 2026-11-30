@@ -9,7 +9,7 @@
   "background_color": "#07070b",
   "theme_color": "#07070b",
   "icons": [
-    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "icon-rab-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-rab-512.png", "sizes": "512x512", "type": "image/png" }
   ]
 }
