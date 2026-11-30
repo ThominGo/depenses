@@ -14,7 +14,8 @@ function money(c, { dec = 'auto', sign = false } = {}) {
   const neg = c < 0, a = Math.abs(Math.round(c)), r = a % 100;
   const showDec = dec === true || (dec === 'auto' && r);
   const body = showDec ? `${group(Math.floor(a / 100))},${S.pad(r)}` : group(Math.round(a / 100));
-  return `${neg ? '−' : sign && c > 0 ? '+' : ''}${body}${NB}€`;
+  const zero = !showDec && a < 50; // jamais de « −0 € » après arrondi
+  return `${zero ? '' : neg ? '−' : sign && c > 0 ? '+' : ''}${body}${NB}€`;
 }
 const bigMoney = (c, o) => money(c, o).replace(/,(\d\d)/, '<small>,$1</small>');
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
@@ -61,7 +62,7 @@ function count(el, key, value, opts = {}) {
   });
 }
 const counts = root => $$('[data-count]', root).forEach(el =>
-  count(el, el.dataset.key, +el.dataset.count, { big: el.classList.contains('big'), sign: el.dataset.sign === '1' }));
+  count(el, el.dataset.key, +el.dataset.count, { big: el.classList.contains('big'), sign: el.dataset.sign === '1', dec: el.dataset.round ? false : 'auto' }));
 const stagger = root => $$('.in', root).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14)));
 
 function glowFor(name) {
@@ -191,14 +192,14 @@ function renderHome() {
   view.dataset.screen = 'home';
   view.innerHTML = `<div class="home">
     <header>${monthButton()}<button class="icon in" data-settings aria-label="Réglages">${icon('dots')}</button></header>
-    <div class="hero in"><p class="soft">${l < 0 ? 'Il te manque' : 'Il te reste'}</p>
-      <p class="big${Math.abs(l) >= 1000000 || l % 100 && Math.abs(l) >= 100000 ? ' long' : ''}" data-key="left" data-count="${Math.abs(l)}"></p>
-      <p class="muted">${c ? `dont ${money(c)} reportés ${deM(p)}` : '&nbsp;'}</p></div>
-    <div class="row between pad in"><div class="stat"><p class="muted">Gagné</p><p class="v green" data-key="earned" data-sign="1" data-count="${e}"></p></div>
-      <div class="stat" style="text-align:right"><p class="muted">Dépensé</p><p class="v pink" data-key="spent" data-count="${-s}"></p></div></div>
+    <div class="hero in"><p class="soft">${l <= -50 ? 'Il te manque' : 'Il te reste'}</p>
+      <p class="big${Math.abs(l) >= 1000000 ? ' long' : ''}" data-key="left" data-round="1" data-count="${Math.abs(l)}"></p>
+      <p class="muted">${c ? `dont ${money(c, { dec: false })} reportés ${deM(p)}` : '&nbsp;'}</p></div>
+    <div class="row between pad in"><div class="stat"><p class="muted">Gagné</p><p class="v green" data-key="earned" data-round="1" data-sign="1" data-count="${e}"></p></div>
+      <div class="stat" style="text-align:right"><p class="muted">Dépensé</p><p class="v pink" data-key="spent" data-round="1" data-count="${-s}"></p></div></div>
     <div class="in"><div class="row between pad"><h2>Tes dépenses par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })}</span>` : ''}</div><div class="curve"></div></div>
     <div class="row between pad in"><button class="link" data-bilan>Bilan du mois ${icon('right')}</button><button class="link" data-fixes>${pend ? '<i class="badge"></i>' : ''}Dépenses fixes ${icon('right')}</button></div>
-    <aside class="desk recent in"><div class="row between pad"><h2>Dernières opérations</h2><button class="link" data-all>Tout voir ${icon('right')}</button></div>${S.inMonth(m).sort(byDate).slice(0, 8).map(opRow).join('') || '<p class="note">Rien ce mois-ci. Touche N pour ajouter une dépense.</p>'}${pend ? `<button class="link pad" data-fixes2><i class="badge"></i>${pend} dépense${pend > 1 ? 's' : ''} fixe${pend > 1 ? 's' : ''} à valider</button>` : ''}</aside>
+    <aside class="desk recent in"><div class="row between pad"><h2>Dernières opérations</h2><button class="link" data-all>Tout voir ${icon('right')}</button></div>${S.inMonth(m).sort(byDate).slice(0, 8).map(o => opRow(o, false)).join('') || '<p class="note">Rien ce mois-ci. Touche N pour ajouter une dépense.</p>'}${pend ? `<button class="link pad" data-fixes2><i class="badge"></i>${pend} dépense${pend > 1 ? 's' : ''} fixe${pend > 1 ? 's' : ''} à valider</button>` : ''}</aside>
   </div>`;
   $('[data-all]', view).onclick = () => go('history');
   $('[data-fixes2]', view)?.addEventListener('click', () => openOverlay('fixes'));
@@ -287,9 +288,9 @@ function editBudget(c) {
 
 /* ---------- historique ---------- */
 const byDate = (a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0);
-function opRow(o) {
+function opRow(o, dec = true) {
   const c = o.cat ? S.cat(o.cat) : null;
-  return `<button class="item" data-o="${esc(o.id)}"><i class="dot" style="background:${c ? c.color : 'var(--green)'}"></i><span class="grow"><span class="t ell" style="display:block">${esc(o.name)}</span><span class="muted">${c ? esc(c.name) : 'Revenu'}</span></span><span class="a ${o.type === 'exp' ? 'pink' : 'green'}">${money(o.type === 'exp' ? -o.amount : o.amount, { dec: true, sign: true })}</span></button>`;
+  return `<button class="item" data-o="${esc(o.id)}"><i class="dot" style="background:${c ? c.color : 'var(--green)'}"></i><span class="grow"><span class="t ell" style="display:block">${esc(o.name)}</span><span class="muted">${c ? esc(c.name) : 'Revenu'}</span></span><span class="a ${o.type === 'exp' ? 'pink' : 'green'}">${money(o.type === 'exp' ? -o.amount : o.amount, { dec, sign: true })}</span></button>`;
 }
 function renderHistory() {
   view.dataset.screen = 'history';
