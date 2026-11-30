@@ -15,7 +15,7 @@ window.Store = (() => {
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); return iso(new Date(y, mo - 1 + n, 1)).slice(0, 7); };
   const daysIn = m => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
 
-  const empty = () => ({ v: 1, started: false, demo: false, del: {}, cats: CATS.map(([id, name, color, b]) => ({ id, name, color, budget: b * 100 })), ops: [], fixed: [], bilan: {} });
+  const empty = () => ({ v: 1, started: false, demo: false, del: {}, moved: {}, cats: CATS.map(([id, name, color, b]) => ({ id, name, color, budget: b * 100 })), ops: [], fixed: [], bilan: {} });
 
   function demo() {
     const s = empty(); s.started = true; s.demo = true;
@@ -53,9 +53,25 @@ window.Store = (() => {
 
   let state, persisted = true;
   try { const raw = JSON.parse(localStorage.getItem(KEY)); state = valid(raw) ? raw : empty(); } catch { state = empty(); persisted = false; }
-  state.bilan = state.bilan || {}; state.del = state.del || {};
+  state.bilan = state.bilan || {}; state.del = state.del || {}; state.moved = state.moved || {};
   // suppression mémorisée, pour qu'une fusion ne fasse pas réapparaître l'élément
   const forget = id => { state.del[id] = Date.now(); };
+
+  // une dépense ne doit jamais pointer vers une catégorie disparue : elle suit le déplacement choisi
+  function repair() {
+    const has = new Set(state.cats.map(c => c.id));
+    [...state.ops, ...state.fixed].forEach(x => {
+      if (!x.cat || has.has(x.cat)) return;
+      let id = x.cat; for (let i = 0; i < 50 && !has.has(id) && state.moved[id]; i++) id = state.moved[id];
+      x.cat = has.has(id) ? id : cat(id).id;
+    });
+  }
+  function removeCat(id, dest) {
+    if (id === dest || !state.cats.some(c => c.id === dest)) return false;
+    const now = Date.now();
+    [...state.ops, ...state.fixed].forEach(x => { if (x.cat === id) { x.cat = dest; x.u = now; } });
+    state.cats = state.cats.filter(c => c.id !== id); state.moved[id] = dest; forget(id); save(); return true;
+  }
 
   // fusion de deux appareils : la version la plus récente de chaque élément l'emporte
   function merge(other) {
@@ -74,12 +90,13 @@ window.Store = (() => {
     // un même fixe validé sur les deux appareils ne compte qu'une fois par mois
     state.ops = ops.sort((a, b) => (b.u || 0) - (a.u || 0)).filter(o => { if (!o.fixed) return true; const k = o.fixed + o.date.slice(0, 7); if (seen.has(k)) return false; seen.set(k, 1); return true; });
     state.fixed = join(state.fixed, other.fixed);
-    state.cats = join(state.cats, other.cats);
+    const cats = join(state.cats, other.cats); if (cats.length) state.cats = cats;
     state.bilan = { ...(other.bilan || {}), ...state.bilan };
-    state.del = del; save();
+    state.moved = { ...(other.moved || {}), ...state.moved };
+    state.del = del; repair(); save();
     return { added: state.ops.filter(o => !before.has(o.id)).length };
   }
-  function load(obj) { if (!valid(obj)) return false; state = obj; state.started = true; state.bilan = state.bilan || {}; state.del = state.del || {}; save(); return true; }
+  function load(obj) { if (!valid(obj)) return false; state = obj; state.started = true; state.bilan = state.bilan || {}; state.del = state.del || {}; state.moved = state.moved || {}; repair(); save(); return true; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); persisted = true; } catch { persisted = false; } };
 
   // calculs
@@ -98,12 +115,12 @@ window.Store = (() => {
     }));
     return t;
   }
-  const cat = id => state.cats.find(c => c.id === id) || state.cats.find(c => c.id === 'inconnu') || { id: 'inconnu', name: 'Je sais pas', color: '#5c6070', budget: 0 };
+  const cat = id => state.cats.find(c => c.id === id) || state.cats.find(c => c.id === 'inconnu') || state.cats[state.cats.length - 1] || { id: 'inconnu', name: 'Je sais pas', color: '#5c6070', budget: 0 };
   const pendingFixed = m => state.fixed.filter(f => !state.ops.some(o => o.fixed === f.id && o.date.startsWith(m)));
 
   return {
     get s() { return state; }, get persisted() { return persisted; },
-    save, uid, today, thisMonth, addMonths, daysIn, pad, iso, spent, earned, left, carry, byCat, cat, inMonth, pendingFixed, firstMonth, refund, forget, merge, load,
+    save, uid, today, thisMonth, addMonths, daysIn, pad, iso, spent, earned, left, carry, byCat, cat, inMonth, pendingFixed, firstMonth, refund, forget, merge, load, removeCat,
     startEmpty() { state = empty(); state.started = true; save(); },
     startDemo() { state = demo(); save(); },
     reset() { state = empty(); save(); },

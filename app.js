@@ -34,7 +34,7 @@ const P = { x: 'M6 6l12 12M18 6L6 18', down: 'M7 10l5 5 5-5', right: 'M5 12h14M1
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 /* ---------- état d'interface ---------- */
-const ui = { tab: 'home', month: S.thisMonth(), stats: 'month', sel: null, filter: 'all', q: '', limit: 80, overlay: null, e: null };
+const ui = { tab: 'home', month: S.thisMonth(), stats: 'month', sel: null, filter: 'all', q: '', limit: 80, overlay: null, e: null, detail: null, back: false };
 const memo = {};          // dernières valeurs affichées, pour animer d'une valeur à l'autre
 
 /* ---------- animations ---------- */
@@ -66,7 +66,7 @@ const counts = root => $$('[data-count]', root).forEach(el =>
 const stagger = root => $$('.in', root).forEach((el, i) => el.style.setProperty('--i', Math.min(i, 14)));
 
 function glowFor(name) {
-  const g = { home: ['blue', .64, 1], budgets: ['blue', .46, 1], stats: ['blue', .3, .32], history: ['blue', .28, .34], exp: ['pink', .62, 1], inc: ['green', .62, 1], fixes: ['pink', .5, 1], bilan: ['green', .55, 1], settings: ['blue', .34, .6], welcome: ['blue', .86, 1] }[name];
+  const g = { home: ['blue', .64, 1], budgets: ['blue', .46, 1], stats: ['blue', .3, .32], history: ['blue', .28, .34], exp: ['pink', .62, 1], inc: ['green', .62, 1], fixes: ['pink', .5, 1], cat: ['pink', .42, .8], bilan: ['green', .55, 1], settings: ['blue', .34, .6], welcome: ['blue', .86, 1] }[name];
   Glow.set(...g);
 }
 
@@ -232,7 +232,7 @@ function renderStats() {
       <div class="mid"><p class="big" id="mid"></p><p class="muted" id="midl"></p></div></div>
     <div class="legend">${rows.map(r => `<button class="item in" data-id="${esc(r.id)}"><i class="sq" style="background:${r.color}"></i><span class="grow t ell">${esc(r.name)}</span><span class="p">${Math.round(r.v / total * 100)}${NB}%</span><span class="a">${money(r.v, { dec: false })}</span></button>`).join('')}
       ${ui.allCats && all.length > 5 ? '<button class="item in" data-less><span class="muted">Réduire</span></button>' : ''}</div>
-    ${wide ? `<p class="note in" style="padding-top:10px">En moyenne ${money(Math.round(total / months.length), { dec: false })} dépensés par mois.</p>` : ''}`
+    <p class="note hint-cat in" style="padding-top:10px">${wide ? `En moyenne ${money(Math.round(total / months.length), { dec: false })} dépensés par mois. ` : ''}Touche une catégorie pour voir ses dépenses.</p>`
     : '<p class="note in" style="padding-top:60px;text-align:center">Aucune dépense sur cette période.<br>Ajoute ta première avec le bouton +.</p>'}</div>`;
   $$('[data-s]', view).forEach(b => b.onclick = () => { ui.stats = b.dataset.s; ui.sel = null; Glow.bump(.6); render(true); });
   if (!total) return;
@@ -257,8 +257,42 @@ function renderStats() {
   mid();
   const pick = id => { if (id === '_rest') { ui.allCats = true; ui.sel = null; return render(true); } ui.sel = ui.sel === id ? null : id; mid(); };
   circles.forEach(c => c.onclick = () => pick(c.dataset.id));
-  $$('.legend [data-id]', view).forEach(b => b.onclick = () => pick(b.dataset.id));
+  $$('.legend [data-id]', view).forEach(b => b.onclick = () => { const id = b.dataset.id; if (id === '_rest') return pick(id); ui.detail = { id, months }; openOverlay('cat'); });
   $('[data-less]', view)?.addEventListener('click', () => { ui.allCats = false; ui.sel = null; render(true); });
+}
+
+/* ---------- détail d'une catégorie ---------- */
+function renderCat() {
+  const { id, months } = ui.detail, c = S.cat(id);
+  const ops = S.s.ops.filter(o => o.cat === id && (o.type === 'exp' || S.refund(o)) && months.includes(o.date.slice(0, 7))).sort(byDate);
+  const sum = ops.reduce((s, o) => s + (o.type === 'exp' ? o.amount : -o.amount), 0);
+  let day = '', html = '';
+  ops.forEach(o => {
+    if (o.date !== day) { day = o.date; html += `<p class="day in">${dayLabel(day)}</p>`; }
+    html += opRow(o).replace('class="item"', 'class="item in"');
+  });
+  overlay.innerHTML = `<header>${closeBtn}</header>
+    <div class="pad in" style="padding-top:8px;padding-bottom:8px;flex:none"><h1 class="row" style="font-size:clamp(28px,4.6dvh,38px)"><i class="dot" style="background:${c.color};width:14px;height:14px"></i><span class="ell">${esc(c.name)}</span></h1>
+      <p class="big" style="font-size:clamp(48px,8dvh,64px);margin-top:14px">${money(sum)}</p><p class="soft" style="margin-top:8px">${months.length > 1 ? `${mLabel(months[0])} à ${mLabel(months[months.length - 1]).toLowerCase()}` : mLabel(months[0])}</p></div>
+    <div class="scroll">${html || '<p class="note in" style="padding-top:30px">Plus rien ici sur cette période.</p>'}</div>
+    ${ops.length ? '<p class="muted center pad in" style="padding-top:8px;flex:none">Touche une ligne pour la déplacer, la modifier ou la supprimer.</p>' : ''}`;
+  $('[data-close]', overlay).onclick = closeOverlay;
+  $$('[data-o]', overlay).forEach(b => b.onclick = () => opSheet(S.s.ops.find(o => o.id === b.dataset.o)));
+}
+const redrawCat = () => { const y = $('.scroll', overlay).scrollTop; renderCat(); stagger(overlay); still(); $('.scroll', overlay).scrollTop = y; };
+function opSheet(op) {
+  const from = S.cat(op.cat);
+  openSheet(`<h3 class="ell">${esc(op.name)}</h3><p class="note">${money(op.type === 'exp' ? -op.amount : op.amount, { dec: true, sign: true })} · ${dayLabel(op.date)}<br>Déplacer vers :</p>
+    <div class="cats pick">${S.s.cats.map(c => `<button class="in" data-to="${esc(c.id)}" aria-pressed="${c === from}"><i class="dot" style="background:${c.color}"></i><span class="ell">${esc(c.name)}</span>${icon('check')}</button>`).join('')}</div>
+    <div class="sheet-actions" style="padding-top:14px"><button class="cta" data-mod>Modifier</button><button class="sub" data-rm>Supprimer</button></div>`, el => {
+    $$('[data-to]', el).forEach(b => b.onclick = () => {
+      const to = S.cat(b.dataset.to); if (to === from) return closeSheet();
+      if (op.name === from.name) op.name = to.name;
+      op.cat = to.id; op.u = Date.now(); commit(`Déplacé dans ${to.name}`); closeSheet(); redrawCat();
+    });
+    $('[data-mod]', el).onclick = () => { openEntry(op); ui.back = true; };
+    $('[data-rm]', el).onclick = () => confirmSheet('Supprimer ?', `${op.name} sera retiré de ton historique.`, 'Supprimer', () => { S.s.ops = S.s.ops.filter(o => o !== op); S.forget(op.id); commit('Supprimé'); redrawCat(); });
+  });
 }
 
 /* ---------- budgets ---------- */
@@ -272,17 +306,48 @@ function renderBudgets() {
   view.innerHTML = `<header class="in"><h1>Budgets</h1>${monthButton()}</header>
     <div class="scroll">${total ? `<div class="pad in" style="padding-top:12px;padding-bottom:26px"><p class="big" style="font-size:72px" data-key="budget" data-count="${Math.abs(rest)}"></p><p class="soft" style="margin-top:8px">${rest >= 0 ? 'restants' : 'au-dessus'} sur ${money(total)}</p></div>` : '<p class="note in">Fixe un plafond sur une catégorie pour suivre ce qu’il te reste.</p>'}
     ${list.map(({ c, v }, i) => { const d = c.budget - v, over = d < 0; return `<button class="item in" data-c="${esc(c.id)}">${ring(v / c.budget, over ? 'var(--pink)' : c.color).replace('class="ring"', `class="ring" style="--i:${i}"`)}<span class="grow"><span class="t ell" style="display:block">${esc(c.name)}</span><span class="muted">${money(v)} sur ${money(c.budget)}</span></span><span class="a${over ? ' pink' : ''}" style="font-size:20px">${over ? '+' + money(-d) : money(d)}<br><span style="font-size:12px;font-weight:500;${over ? '' : 'color:var(--w45)'}">${over ? 'dépassé' : 'restants'}</span></span></button>`; }).join('')}
-    ${none.length ? `<p class="day">Sans budget</p>${none.map(c => `<button class="item in" data-c="${esc(c.id)}"><span style="width:34px;display:grid;place-items:center"><i class="dot" style="background:${c.color}"></i></span><span class="grow t ell">${esc(c.name)}</span><span class="muted">Ajouter</span></button>`).join('')}` : ''}</div>`;
+    ${none.length ? `<p class="day">Sans budget</p>${none.map(c => `<button class="item in" data-c="${esc(c.id)}"><span style="width:34px;display:grid;place-items:center"><i class="dot" style="background:${c.color}"></i></span><span class="grow t ell">${esc(c.name)}</span><span class="muted">Modifier</span></button>`).join('')}` : ''}
+    <button class="item in" data-newcat><span style="width:34px;display:grid;place-items:center">${icon('plus')}</span><span class="grow t">Nouvelle catégorie</span></button>
+    <p class="note in" style="padding-top:8px">Touche une catégorie pour changer son nom, sa couleur ou son budget.</p></div>`;
   counts(view);
   $('[data-month]', view).onclick = pickMonth;
-  $$('[data-c]', view).forEach(b => b.onclick = () => editBudget(S.cat(b.dataset.c)));
+  $$('[data-c]', view).forEach(b => b.onclick = () => editCat(S.cat(b.dataset.c)));
+  $('[data-newcat]', view).onclick = () => { const add = () => newCategory(() => { closeSheet(); render(true); }, closeSheet); add(); };
 }
 const parseEuros = s => { const n = Number(String(s).replace(/[\s €]/g, '').replace(',', '.')); return Number.isFinite(n) && n >= 0 && n < 1e8 ? Math.round(n * 100) : NaN; };
 const asInput = c => c ? (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace('.', ',') : '';
-function editBudget(c) {
-  openSheet(`<h3>${esc(c.name)}</h3><form><label class="field"><span>Budget par mois, en euros</span><input name="b" inputmode="decimal" autocomplete="off" value="${asInput(c.budget)}" placeholder="0"></label><button class="cta">Enregistrer</button></form>${c.budget ? '<button class="sub" data-del style="width:100%">Retirer le budget</button>' : ''}`, el => {
-    $('form', el).onsubmit = e => { e.preventDefault(); const v = parseEuros(e.target.b.value || '0'); if (Number.isNaN(v)) return toast('Montant invalide'); c.budget = v; c.u = Date.now(); commit(); closeSheet(); render(true); };
-    $('[data-del]', el)?.addEventListener('click', () => { c.budget = 0; c.u = Date.now(); commit(); closeSheet(); render(true); });
+const PALETTE = ['#5b6cff', '#7c9bff', '#4cc9f0', '#22d3ee', '#2ec4b6', '#9bdeac', '#d6f24a', '#ffc233', '#ffd6a5', '#ff9f1c', '#ff7a45', '#ff6b6b', '#ef476f', '#f15bb5', '#e0a3ff', '#b65cff', '#f4f4f6', '#5c6070'];
+const swatches = (colors, on) => `<div class="swatches">${colors.map((c, i) => `<button type="button" data-col="${c}" aria-pressed="${c === on}" aria-label="Couleur ${i + 1}"><i style="background:${c}"></i></button>`).join('')}</div>`;
+function editCat(c, draft) {
+  const d = draft || { name: c.name, color: c.color, budget: asInput(c.budget) };
+  const colors = PALETTE.includes(c.color) ? PALETTE : [c.color, ...PALETTE];
+  openSheet(`<h3>Catégorie</h3><form><label class="field"><span>Nom</span><input name="n" maxlength="24" autocomplete="off" required value="${esc(d.name)}"></label>
+    <label class="field"><span>Budget par mois, en euros (vide : aucun)</span><input name="b" inputmode="decimal" autocomplete="off" value="${esc(d.budget)}" placeholder="0"></label>${swatches(colors, d.color)}<button class="cta">Enregistrer</button></form>${S.s.cats.length > 1 ? '<button class="sub" data-del style="width:100%">Supprimer la catégorie</button>' : ''}`, el => {
+    const form = $('form', el); let color = d.color;
+    $$('[data-col]', el).forEach(b => b.onclick = () => { color = b.dataset.col; $$('[data-col]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    form.onsubmit = e => {
+      e.preventDefault(); const name = form.n.value.trim(), budget = parseEuros(form.b.value || '0');
+      if (!name) return toast('Donne un nom');
+      if (Number.isNaN(budget)) return toast('Montant invalide');
+      if (S.s.cats.some(x => x !== c && x.name.toLowerCase() === name.toLowerCase())) return toast('Ce nom existe déjà');
+      // les opérations sans nom portent celui de la catégorie : elles suivent le renommage
+      if (name !== c.name) S.s.ops.forEach(o => { if (o.cat === c.id && o.name === c.name) { o.name = name; o.u = Date.now(); } });
+      Object.assign(c, { name, color, budget, u: Date.now() }); commit(); closeSheet(); render(true);
+    };
+    $('[data-del]', el)?.addEventListener('click', () => deleteCat(c, { name: form.n.value, color, budget: form.b.value }));
+  });
+}
+function deleteCat(c, draft) {
+  const others = S.s.cats.filter(x => x !== c);
+  const n = S.s.ops.filter(o => o.cat === c.id).length, f = S.s.fixed.filter(x => x.cat === c.id).length;
+  let dest = (others.find(x => x.id === 'inconnu') || others[others.length - 1]).id;
+  const what = [n && `${n} opération${n > 1 ? 's' : ''}`, f && `${f} dépense${f > 1 ? 's' : ''} fixe${f > 1 ? 's' : ''}`].filter(Boolean).join(' et ');
+  openSheet(`<h3>Supprimer ${esc(c.name)} ?</h3><p class="note">${what ? `Où ranger ${what} ?` : 'Aucune opération n’utilise cette catégorie.'}</p>
+    ${what ? `<div class="cats pick" style="padding-bottom:12px">${others.map(x => `<button class="in" data-to="${esc(x.id)}" aria-pressed="${x.id === dest}"><i class="dot" style="background:${x.color}"></i><span class="ell">${esc(x.name)}</span>${icon('check')}</button>`).join('')}</div>` : ''}
+    <div class="sheet-actions"><button class="cta" data-ok>Supprimer</button><button class="sub" data-no>Annuler</button></div>`, el => {
+    $$('[data-to]', el).forEach(b => b.onclick = () => { dest = b.dataset.to; $$('[data-to]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+    $('[data-ok]', el).onclick = () => { S.removeCat(c.id, dest); commit('Catégorie supprimée'); closeSheet(); render(true); };
+    $('[data-no]', el).onclick = () => editCat(c, draft);
   });
 }
 
@@ -328,11 +393,14 @@ function openOverlay(name, arg) {
   const fresh = overlay.hidden || ui.overlay !== name;
   ui.overlay = name; app.classList.add('has-overlay');
   if (fresh) { overlay.hidden = false; overlay.classList.add('enter'); }
-  ({ entry: renderEntry, fixes: renderFixes, bilan: renderBilan, settings: renderSettings, welcome: renderWelcome })[name](arg);
+  ({ entry: renderEntry, fixes: renderFixes, bilan: renderBilan, cat: renderCat, settings: renderSettings, welcome: renderWelcome })[name](arg);
   stagger(overlay); if (name !== 'entry') glowFor(name);
   if (fresh) { void overlay.offsetHeight; overlay.classList.remove('enter', 'leave'); Glow.bump(); }
 }
 function closeOverlay() {
+  // après « Modifier » depuis une catégorie, on revient à sa liste
+  if (ui.back && ui.overlay === 'entry') { ui.back = false; ui.e = null; render(); return openOverlay('cat'); }
+  ui.back = false;
   ui.overlay = null; ui.e = null; closeSheet();
   overlay.classList.add('leave'); app.classList.remove('has-overlay');
   render(); Glow.bump(.6);
@@ -344,8 +412,8 @@ const closeBtn = `<button class="icon" data-close aria-label="Fermer">${icon('x'
 const KINDS = { salaire: 'Salaire', mission: 'Mission freelance', remb: 'Remboursement', autre: 'Autre revenu' };
 function openEntry(op) {
   const lastExp = S.s.ops.filter(o => o.type === 'exp' && !o.fixed).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0))[0];
-  ui.e = op ? { id: op.id, type: op.type, expr: asInput(op.amount), cat: op.cat || lastExp?.cat || 'courses', name: op.name, date: op.date, kind: op.kind === 'remb' ? 'remb' : 'revenu', fixed: op.fixed }
-    : { type: 'exp', expr: '', cat: lastExp?.cat || 'courses', name: '', date: S.today(), kind: 'revenu' };
+  ui.e = op ? { id: op.id, type: op.type, expr: asInput(op.amount), cat: S.cat(op.cat || lastExp?.cat || 'courses').id, name: op.name, date: op.date, kind: op.kind === 'remb' ? 'remb' : 'revenu', fixed: op.fixed }
+    : { type: 'exp', expr: '', cat: S.cat(lastExp?.cat || 'courses').id, name: '', date: S.today(), kind: 'revenu' };
   document.activeElement?.blur(); openOverlay('entry');
 }
 const total = expr => expr.split('+').reduce((s, p) => s + (parseEuros(p || '0') || 0), 0);
