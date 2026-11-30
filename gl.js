@@ -29,15 +29,14 @@ window.Glow = (() => {
 
   const vs = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
   const fs = `precision highp float;
-uniform vec2 res;uniform float t,H,K,pulse;uniform vec3 c0,c1,c2,c3;
+uniform vec2 res;uniform float t,H,K,pulse,s,R;uniform vec3 c0,c1,c2,c3;
 float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 void main(){
- float s=res.x/393.;
  vec2 p=vec2(gl_FragCoord.x,res.y-gl_FragCoord.y)/s;
  vec2 size=res/s;
- float r=48.;
+ float r=R;
  vec2 q=vec2(abs(p.x-size.x*.5)-(size.x*.5-r), r-p.y);
  float edge=max(r-(length(max(q,0.))+min(max(q.x,q.y),0.)),0.);
  float k=30.;
@@ -70,7 +69,7 @@ void main(){
     const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const a = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    ['res', 't', 'H', 'K', 'pulse', 'c0', 'c1', 'c2', 'c3'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
+    ['res', 's', 'R', 't', 'H', 'K', 'pulse', 'c0', 'c1', 'c2', 'c3'].forEach(n => U[n] = gl.getUniformLocation(pr, n));
   }
   init();
   function frame(now) {
@@ -84,6 +83,10 @@ void main(){
     const W = Math.round(cv.clientWidth * scale), Hh = Math.round(cv.clientHeight * scale);
     if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; gl.viewport(0, 0, W, Hh); }
     gl.uniform2f(U.res, W, Hh);
+    // sur grand écran, la lumière garde la même présence au lieu de s'étirer avec la largeur
+    const wide = cv.clientWidth >= 700;
+    gl.uniform1f(U.s, scale * (wide ? 1.7 : cv.clientWidth / 393));
+    gl.uniform1f(U.R, wide ? 8 : 48);
     gl.uniform1f(U.t, still.matches ? 4 : now / 1000);
     gl.uniform1f(U.H, cur.h); gl.uniform1f(U.K, cur.k); gl.uniform1f(U.pulse, still.matches ? 0 : pulse);
     for (let i = 0; i < 4; i++) gl.uniform3f(U['c' + i], cur.c[i * 3], cur.c[i * 3 + 1], cur.c[i * 3 + 2]);

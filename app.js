@@ -29,7 +29,7 @@ function dayLabel(d) {
 }
 
 /* ---------- icônes ---------- */
-const P = { x: 'M6 6l12 12M18 6L6 18', down: 'M7 10l5 5 5-5', right: 'M5 12h14M13 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z', stats: 'M5 20v-7M12 20V5M19 20v-11', gauge: 'M4 17a8 8 0 1116 0M12 17l4-5', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', plus: 'M12 5v14M5 12h14', search: 'M10.5 17a6.5 6.5 0 100-13 6.500 6.500 0 000 13zM15.500 15.500L20 20', back: 'M9 6h11v12H9l-6-6zM11.500 9.500l5 5M16.500 9.500l-5 5', check: 'M5 12.500l4.500 4.500L19 7', dots: 'M5 12h.01M12 12h.01M19 12h.01' };
+const P = { x: 'M6 6l12 12M18 6L6 18', down: 'M7 10l5 5 5-5', right: 'M5 12h14M13 6l6 6-6 6', home: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z', stats: 'M5 20v-7M12 20V5M19 20v-11', gauge: 'M4 17a8 8 0 1116 0M12 17l4-5', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', plus: 'M12 5v14M5 12h14', search: 'M10.5 17a6.5 6.5 0 100-13 6.500 6.500 0 000 13zM15.500 15.500L20 20', back: 'M9 6h11v12H9l-6-6zM11.500 9.500l5 5M16.500 9.500l-5 5', check: 'M5 12.500l4.500 4.500L19 7', dots: 'M5 12h.01M12 12h.01M19 12h.01', repeat: 'M5 11V9a3 3 0 013-3h11M16 3l3 3-3 3M19 13v2a3 3 0 01-3 3H5M8 21l-3-3 3-3', doc: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
 
 /* ---------- état d'interface ---------- */
@@ -80,6 +80,7 @@ function openSheet(html, bind) {
     void sheet.offsetHeight; sheet.classList.remove('off'); scrim.classList.remove('off');
   }
   sheet.scrollTop = 0; stagger(sheet); bind && bind(sheet);
+  if (matchMedia('(pointer: fine)').matches) ($('input:not([type=file])', sheet) || $('[data-no]', sheet) || $('button', sheet))?.focus({ preventScroll: true });
 }
 function closeSheet() {
   if (sheet.hidden) return;
@@ -113,8 +114,9 @@ function confirmSheet(title, text, label, fn) {
 function renderNav() {
   const tabs = [['home', 'Accueil'], ['stats', 'Stats'], null, ['budgets', 'Budgets', 'gauge'], ['history', 'Historique', 'list']];
   if (!nav.firstChild) {
-    nav.innerHTML = tabs.map(t => t ? `<button data-tab="${t[0]}">${icon(t[2] || t[0])}${t[1]}</button>` : `<button class="add" aria-label="Ajouter une opération">${icon('plus')}</button>`).join('');
-    nav.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('add')) openEntry(); else go(b.dataset.tab); };
+    nav.innerHTML = tabs.map(t => t ? `<button data-tab="${t[0]}">${icon(t[2] || t[0])}${t[1]}</button>` : `<button class="add" aria-label="Ajouter une opération">${icon('plus')}<span class="desk">Ajouter<kbd>N</kbd></span></button>`).join('');
+    nav.insertAdjacentHTML('beforeend', `<span class="desk spacer"></span>${[['fixes', 'Dépenses fixes', 'repeat'], ['bilan', 'Bilan du mois', 'doc'], ['settings', 'Réglages', 'dots']].map(([k, l, i]) => `<button class="desk" data-open="${k}">${icon(i)}${l}</button>`).join('')}`);
+    nav.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.classList.contains('add')) openEntry(); else if (b.dataset.open) openOverlay(b.dataset.open); else go(b.dataset.tab); };
   }
   $$('[data-tab]', nav).forEach(b => b.toggleAttribute('aria-current', b.dataset.tab === ui.tab));
 }
@@ -196,7 +198,11 @@ function renderHome() {
       <div class="stat" style="text-align:right"><p class="muted">Dépensé</p><p class="v pink" data-key="spent" data-count="${-s}"></p></div></div>
     <div class="in"><div class="row between pad"><h2>Tes dépenses par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })}</span>` : ''}</div><div class="curve"></div></div>
     <div class="row between pad in"><button class="link" data-bilan>Bilan du mois ${icon('right')}</button><button class="link" data-fixes>${pend ? '<i class="badge"></i>' : ''}Dépenses fixes ${icon('right')}</button></div>
+    <aside class="desk recent in"><div class="row between pad"><h2>Dernières opérations</h2><button class="link" data-all>Tout voir ${icon('right')}</button></div>${S.inMonth(m).sort(byDate).slice(0, 8).map(opRow).join('') || '<p class="note">Rien ce mois-ci. Touche N pour ajouter une dépense.</p>'}${pend ? `<button class="link pad" data-fixes2><i class="badge"></i>${pend} dépense${pend > 1 ? 's' : ''} fixe${pend > 1 ? 's' : ''} à valider</button>` : ''}</aside>
   </div>`;
+  $('[data-all]', view).onclick = () => go('history');
+  $('[data-fixes2]', view)?.addEventListener('click', () => openOverlay('fixes'));
+  $$('.recent [data-o]', view).forEach(b => b.onclick = () => openEntry(S.s.ops.find(o => o.id === b.dataset.o)));
   counts(view);
   curve($('.curve', view), 'home', six(m > S.addMonths(S.thisMonth(), -6) ? S.thisMonth() : m), m, mm => { if (mm < S.firstMonth() || mm === ui.month) return; ui.month = mm; Glow.bump(); render(true); });
   $('[data-month]', view).onclick = pickMonth;
@@ -274,12 +280,17 @@ const parseEuros = s => { const n = Number(String(s).replace(/[\s €]/g, '').r
 const asInput = c => c ? (c % 100 ? (c / 100).toFixed(2) : String(c / 100)).replace('.', ',') : '';
 function editBudget(c) {
   openSheet(`<h3>${esc(c.name)}</h3><form><label class="field"><span>Budget par mois, en euros</span><input name="b" inputmode="decimal" autocomplete="off" value="${asInput(c.budget)}" placeholder="0"></label><button class="cta">Enregistrer</button></form>${c.budget ? '<button class="sub" data-del style="width:100%">Retirer le budget</button>' : ''}`, el => {
-    $('form', el).onsubmit = e => { e.preventDefault(); const v = parseEuros(e.target.b.value || '0'); if (Number.isNaN(v)) return toast('Montant invalide'); c.budget = v; commit(); closeSheet(); render(true); };
-    $('[data-del]', el)?.addEventListener('click', () => { c.budget = 0; commit(); closeSheet(); render(true); });
+    $('form', el).onsubmit = e => { e.preventDefault(); const v = parseEuros(e.target.b.value || '0'); if (Number.isNaN(v)) return toast('Montant invalide'); c.budget = v; c.u = Date.now(); commit(); closeSheet(); render(true); };
+    $('[data-del]', el)?.addEventListener('click', () => { c.budget = 0; c.u = Date.now(); commit(); closeSheet(); render(true); });
   });
 }
 
 /* ---------- historique ---------- */
+const byDate = (a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0);
+function opRow(o) {
+  const c = o.cat ? S.cat(o.cat) : null;
+  return `<button class="item" data-o="${esc(o.id)}"><i class="dot" style="background:${c ? c.color : 'var(--green)'}"></i><span class="grow"><span class="t ell" style="display:block">${esc(o.name)}</span><span class="muted">${c ? esc(c.name) : 'Revenu'}</span></span><span class="a ${o.type === 'exp' ? 'pink' : 'green'}">${money(o.type === 'exp' ? -o.amount : o.amount, { dec: true, sign: true })}</span></button>`;
+}
 function renderHistory() {
   view.dataset.screen = 'history';
   view.innerHTML = `<header class="in"><h1>Historique</h1></header>
@@ -289,12 +300,11 @@ function renderHistory() {
   const list = animate => {
     const q = ui.q.trim().toLowerCase().replace(',', '.');
     const ops = S.s.ops.filter(o => (ui.filter === 'all' || o.type === ui.filter) && (!q || o.name.toLowerCase().replace(',', '.').includes(q) || (o.amount / 100).toFixed(2).includes(q) || (o.cat && S.cat(o.cat).name.toLowerCase().includes(q))))
-      .sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0));
+      .sort(byDate);
     let day = '', html = '';
     ops.slice(0, ui.limit).forEach(o => {
       if (o.date !== day) { day = o.date; html += `<p class="day in">${dayLabel(day)}</p>`; }
-      const c = o.cat ? S.cat(o.cat) : null;
-      html += `<button class="item in" data-o="${esc(o.id)}"><i class="dot" style="background:${c ? c.color : 'var(--green)'}"></i><span class="grow"><span class="t ell" style="display:block">${esc(o.name)}</span><span class="muted">${c ? esc(c.name) : 'Revenu'}</span></span><span class="a ${o.type === 'exp' ? 'pink' : 'green'}">${money(o.type === 'exp' ? -o.amount : o.amount, { dec: true, sign: true })}</span></button>`;
+      html += opRow(o).replace('class="item"', 'class="item in"');
     });
     if (ops.length > ui.limit) html += '<button class="sub" data-more style="width:100%">Voir plus</button>';
     const box = $('#ops', view);
@@ -335,7 +345,7 @@ function openEntry(op) {
   const lastExp = S.s.ops.filter(o => o.type === 'exp' && !o.fixed).sort((a, b) => b.date.localeCompare(a.date) || (b.t || 0) - (a.t || 0))[0];
   ui.e = op ? { id: op.id, type: op.type, expr: asInput(op.amount), cat: op.cat || lastExp?.cat || 'courses', name: op.name, date: op.date, kind: op.kind === 'remb' ? 'remb' : 'revenu', fixed: op.fixed }
     : { type: 'exp', expr: '', cat: lastExp?.cat || 'courses', name: '', date: S.today(), kind: 'revenu' };
-  openOverlay('entry');
+  document.activeElement?.blur(); openOverlay('entry');
 }
 const total = expr => expr.split('+').reduce((s, p) => s + (parseEuros(p || '0') || 0), 0);
 function renderEntry() {
@@ -344,7 +354,7 @@ function renderEntry() {
     <div class="entry-amount"><div class="amount" aria-live="polite"></div><div class="expr"><span id="expr"></span><button class="plus" data-plus aria-label="Additionner un autre montant">+ additionner</button></div></div>
     <div class="chips in"></div>
     <div class="pad-keys in">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'del'].map(k => `<button data-k="${k}" aria-label="${k === 'del' ? 'Effacer' : k}">${k === 'del' ? icon('back') : k}</button>`).join('')}</div>
-    <button class="cta in" data-save></button>${e.id ? '<button class="sub" data-delete>Supprimer</button>' : ''}`;
+    ${e.id ? '' : '<p class="desk hint">Entrée pour ajouter, Maj + Entrée pour enchaîner</p>'}<button class="cta in" data-save></button>${e.id ? '<button class="sub" data-delete>Supprimer</button>' : ''}`;
   $('[data-close]', overlay).onclick = closeOverlay;
   $$('[data-type]', overlay).forEach(b => b.onclick = () => { if (e.type === b.dataset.type) return; e.type = b.dataset.type; e.name = ''; e.fixed = undefined; paintEntry(); Glow.bump(); });
   $$('[data-k]', overlay).forEach(b => {
@@ -355,8 +365,8 @@ function renderEntry() {
   del.addEventListener('pointerdown', () => hold = setTimeout(() => { e.expr = ''; paintAmount(); }, 550));
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => del.addEventListener(t, () => clearTimeout(hold)));
   $('[data-plus]', overlay).onclick = () => press('+');
-  $('[data-save]', overlay).onclick = saveEntry;
-  $('[data-delete]', overlay)?.addEventListener('click', () => confirmSheet('Supprimer ?', `${e.name} sera retiré de ton historique.`, 'Supprimer', () => { S.s.ops = S.s.ops.filter(o => o.id !== e.id); commit('Supprimé'); closeOverlay(); }));
+  $('[data-save]', overlay).onclick = () => saveEntry();
+  $('[data-delete]', overlay)?.addEventListener('click', () => confirmSheet('Supprimer ?', `${e.name} sera retiré de ton historique.`, 'Supprimer', () => { S.s.ops = S.s.ops.filter(o => o.id !== e.id); S.forget(e.id); commit('Supprimé'); closeOverlay(); }));
   $('.chips', overlay).onclick = ev => { const b = ev.target.closest('[data-chip]'); if (b) ({ cat: pickCat, name: pickName, date: pickDate, kind: pickKind })[b.dataset.chip](); };
   paintEntry(true);
 }
@@ -404,17 +414,18 @@ function paintEntry(first) {
   glowFor(e.type);
   paintAmount();
 }
-function saveEntry() {
+function saveEntry(again) {
   const e = ui.e, amount = total(e.expr); if (!amount) return;
   const inc = e.type === 'inc', remb = inc && e.kind === 'remb';
   const op = { id: e.id || S.uid(), type: e.type, amount, date: e.date, cat: !inc || remb ? e.cat : null,
-    name: e.name || (remb ? 'Remboursement' : inc ? 'Revenu' : S.cat(e.cat).name), t: Date.now() };
+    name: e.name || (remb ? 'Remboursement' : inc ? 'Revenu' : S.cat(e.cat).name), t: Date.now(), u: Date.now() };
   if (inc) op.kind = remb ? 'remb' : 'revenu';
   if (e.fixed && !inc) op.fixed = e.fixed;
   const i = S.s.ops.findIndex(o => o.id === op.id);
   if (i >= 0) { op.t = S.s.ops[i].t; S.s.ops[i] = op; } else S.s.ops.push(op);
   commit(e.id ? 'Modifié' : `${money(inc ? amount : -amount, { sign: true })} ajouté`);
   if (ui.tab === 'home' || ui.tab === 'budgets') ui.month = op.date.slice(0, 7);
+  if (again === true && !e.id) { ui.e = { type: e.type, expr: '', cat: e.cat, name: '', date: e.date, kind: e.kind }; paintEntry(); Glow.bump(1.4); return; }
   closeOverlay(); Glow.bump(1.4);
 }
 function catSheet(selected, onPick, back) {
@@ -428,7 +439,7 @@ function newCategory(onPick, back) {
   openSheet(`<h3>Nouvelle catégorie</h3><form><label class="field"><span>Nom</span><input name="n" maxlength="24" autocomplete="off" required></label><div class="swatches">${colors.map((c, i) => `<button type="button" data-col="${c}" aria-pressed="${!i}" aria-label="Couleur ${i + 1}"><i style="background:${c}"></i></button>`).join('')}</div><button class="cta">Créer</button></form><button class="sub" data-back style="width:100%">Retour</button>`, el => {
     let color = colors[0];
     $$('[data-col]', el).forEach(b => b.onclick = () => { color = b.dataset.col; $$('[data-col]', el).forEach(x => x.setAttribute('aria-pressed', x === b)); });
-    $('form', el).onsubmit = ev => { ev.preventDefault(); const name = ev.target.n.value.trim(); if (!name) return; const c = { id: S.uid(), name, color, budget: 0 }; S.s.cats.push(c); commit(); onPick(c.id); };
+    $('form', el).onsubmit = ev => { ev.preventDefault(); const name = ev.target.n.value.trim(); if (!name) return; const c = { id: S.uid(), name, color, budget: 0, u: Date.now() }; S.s.cats.push(c); commit(); onPick(c.id); };
     $('[data-back]', el).onclick = back;
   });
 }
@@ -476,7 +487,7 @@ function renderFixes() {
   $$('[data-edit]', overlay).forEach(b => b.onclick = () => editFixed(S.s.fixed.find(f => f.id === b.dataset.edit)));
   $('[data-new]', overlay).onclick = () => editFixed();
   $('[data-add]', overlay)?.addEventListener('click', () => {
-    pick.forEach(f => S.s.ops.push({ id: S.uid(), type: 'exp', amount: f.amount, cat: f.cat, name: f.name, fixed: f.id, t: Date.now(), date: `${m}-${S.pad(Math.min(f.day, +S.today().slice(8)))}` }));
+    pick.forEach(f => S.s.ops.push({ id: S.uid(), type: 'exp', amount: f.amount, cat: f.cat, name: f.name, fixed: f.id, t: Date.now(), u: Date.now(), date: `${m}-${S.pad(Math.min(f.day, +S.today().slice(8)))}` }));
     commit(`${money(sum)} ajoutés`); ui.month = m; closeOverlay(); Glow.bump(1.4);
   });
 }
@@ -491,10 +502,10 @@ function editFixed(f, draft) {
     $('form', el).onsubmit = e => {
       e.preventDefault(); const t = e.target, amount = parseEuros(t.a.value), name = t.n.value.trim(), day = Math.min(28, Math.max(1, Math.round(+t.d.value) || 1));
       if (!name || !(amount > 0)) return toast('Vérifie le nom et le montant');
-      const v = { name, amount, day, cat: t.c.value };
+      const v = { name, amount, day, cat: t.c.value, u: Date.now() };
       f ? Object.assign(f, v) : S.s.fixed.push({ id: S.uid(), ...v }); commit(); closeSheet(); renderFixes(); still();
     };
-    $('[data-del]', el)?.addEventListener('click', () => confirmSheet('Supprimer ?', `${f.name} ne sera plus proposé. L’historique est conservé.`, 'Supprimer', () => { S.s.fixed = S.s.fixed.filter(x => x !== f); commit(); renderFixes(); still(); }));
+    $('[data-del]', el)?.addEventListener('click', () => confirmSheet('Supprimer ?', `${f.name} ne sera plus proposé. L’historique est conservé.`, 'Supprimer', () => { S.s.fixed = S.s.fixed.filter(x => x !== f); S.forget(f.id); commit(); renderFixes(); still(); }));
   });
 }
 
@@ -520,21 +531,26 @@ function renderBilan() {
 function renderSettings() {
   const row = (k, t, d) => `<button class="item in" data-a="${k}" style="min-height:64px"><span class="grow"><span class="t" style="display:block">${t}</span><span class="muted">${d}</span></span>${icon('right')}</button>`;
   overlay.innerHTML = `<header>${closeBtn}</header><div class="pad in" style="padding-bottom:18px"><h1>Réglages</h1><p class="soft" style="margin-top:8px;line-height:1.45">Tes données restent sur cet appareil. Rien n’est envoyé, aucune banque n’est connectée.</p></div>
-    <div class="scroll">${row('export', 'Sauvegarder', 'Télécharger un fichier de tes données')}${row('import', 'Restaurer', 'Reprendre une sauvegarde')}
+    <div class="scroll">${row('export', 'Sauvegarder', 'Télécharger un fichier de tes données')}${row('import', 'Importer', 'Fusionner ou restaurer une sauvegarde')}
     ${S.s.demo ? row('reset', 'Commencer pour de vrai', 'Effacer les exemples') : row('reset', 'Tout effacer', 'Repartir de zéro')}</div><input type="file" accept="application/json,.json" hidden>`;
   $('[data-close]', overlay).onclick = closeOverlay;
   const file = $('input[type=file]', overlay);
   $('[data-a=export]', overlay).onclick = exportData;
   $('[data-a=import]', overlay).onclick = () => file.click();
-  file.onchange = async () => {
-    const f = file.files[0]; if (!f) return; let data;
-    try { data = JSON.parse(await f.text()); } catch { return toast('Fichier illisible'); }
-    confirmSheet('Restaurer ?', 'Les données actuelles seront remplacées par celles du fichier.', 'Restaurer', () => {
-      if (!S.load(data)) return toast('Ce n’est pas une sauvegarde de l’app'); ui.month = S.thisMonth(); closeOverlay(); toast('Données restaurées');
+  file.onchange = () => readBackup(file, data => {
+    openSheet(`<h3>Importer</h3><p class="note">Fusionner réunit les opérations de cet appareil et celles du fichier. Remplacer efface ce qui est ici.</p><div class="sheet-actions"><button class="cta" data-merge>Fusionner</button><button class="sub" data-replace>Remplacer</button></div>`, el => {
+      const done = msg => { ui.month = S.thisMonth(); resetMemo(); closeOverlay(); toast(msg); };
+      $('[data-merge]', el).onclick = () => { const r = S.merge(data); if (r === 'demo') return toast('Ce fichier contient des exemples'); if (!r) return toast(BAD); done(r.added === undefined ? 'Données importées' : r.added ? `${r.added} opération${r.added > 1 ? 's' : ''} ajoutée${r.added > 1 ? 's' : ''}` : 'Tout est à jour'); };
+      $('[data-replace]', el).onclick = () => confirmSheet('Remplacer ?', 'Les données de cet appareil seront effacées et remplacées par celles du fichier.', 'Remplacer', () => S.load(data) ? done('Données restaurées') : toast(BAD));
     });
-    file.value = '';
-  };
+  });
   $('[data-a=reset]', overlay).onclick = () => confirmSheet('Tout effacer ?', S.s.demo ? 'Les exemples seront supprimés.' : 'Toutes tes opérations seront supprimées de cet appareil. Pense à sauvegarder avant.', 'Effacer', () => { S.startEmpty(); resetMemo(); ui.month = S.thisMonth(); closeOverlay(); });
+}
+const BAD = 'Ce n’est pas une sauvegarde de l’app';
+async function readBackup(input, then) {
+  const f = input.files[0]; if (!f) return; let data;
+  try { data = JSON.parse(await f.text()); } catch { return toast('Fichier illisible'); } finally { input.value = ''; }
+  then(data);
 }
 async function exportData() {
   const filename = `depenses-${S.today()}.json`, data = JSON.stringify(S.s, null, 1);
@@ -550,8 +566,11 @@ const resetMemo = () => Object.keys(memo).forEach(k => delete memo[k]);
 
 /* ---------- premier lancement ---------- */
 function renderWelcome() {
-  overlay.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;justify-content:center" class="pad"><h1 class="in" style="font-size:clamp(40px,7dvh,56px);line-height:1.05">Tes sous,<br>en clair.</h1><p class="soft in" style="font-size:18px;margin-top:16px;line-height:1.45">Note chaque dépense en quelques secondes. Tout reste sur ton téléphone.</p></div>
-    <button class="cta in" data-empty>Commencer</button><button class="sub in" data-demo>Voir avec des exemples</button>`;
+  overlay.innerHTML = `<div style="flex:1;display:flex;flex-direction:column;justify-content:center" class="pad"><h1 class="in" style="font-size:clamp(40px,7dvh,56px);line-height:1.05">Tes sous,<br>en clair.</h1><p class="soft in" style="font-size:18px;margin-top:16px;line-height:1.45">Note chaque dépense en quelques secondes. Tout reste sur ton appareil.</p></div>
+    <button class="cta in" data-empty>Commencer</button><button class="sub in" data-demo>Voir avec des exemples</button><button class="sub in" data-restore>J’ai déjà une sauvegarde</button><input type="file" accept="application/json,.json" hidden>`;
+  const input = $('input', overlay);
+  $('[data-restore]', overlay).onclick = () => input.click();
+  input.onchange = () => readBackup(input, data => { if (!S.load(data)) return toast(BAD); resetMemo(); ui.month = S.thisMonth(); renderNav(); closeOverlay(); });
   const start = demo => { demo ? S.startDemo() : S.startEmpty(); resetMemo(); ui.month = S.thisMonth(); renderNav(); closeOverlay(); };
   $('[data-empty]', overlay).onclick = () => start(false);
   $('[data-demo]', overlay).onclick = () => start(true);
@@ -560,12 +579,17 @@ function renderWelcome() {
 /* ---------- démarrage ---------- */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if (!sheet.hidden) closeSheet(); else if (ui.overlay && ui.overlay !== 'welcome') closeOverlay(); return; }
+  if (e.key.toLowerCase() === 'n' && !ui.overlay && sheet.hidden && S.s.started && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input,select')) { e.preventDefault(); return openEntry(); }
   if (ui.overlay !== 'entry' || !sheet.hidden || e.metaKey || e.ctrlKey) return;
   const k = e.key === 'Backspace' ? 'del' : e.key === '.' ? ',' : e.key;
   if (/^(\d|,|\+|del)$/.test(k)) { e.preventDefault(); const b = $(`[data-k="${k}"]`, overlay); b && flash(b); press(k); }
-  else if (e.key === 'Enter' && !e.target.closest('button')) saveEntry();
+  else if (e.key === 'Enter' && (!e.target.closest('button') || e.target.closest('[data-k],[data-save]'))) { e.preventDefault(); saveEntry(e.shiftKey); }
 });
-window.visualViewport?.addEventListener('resize', () => app.style.setProperty('--kb', Math.max(0, innerHeight - visualViewport.height - visualViewport.offsetTop) + 'px'));
+if (navigator.standalone) document.documentElement.classList.add('ios-app');
+window.visualViewport?.addEventListener('resize', () => {
+  const kb = innerHeight - visualViewport.height - visualViewport.offsetTop;
+  app.style.setProperty('--kb', (kb > 80 ? kb + Math.max(0, app.clientHeight - innerHeight) : 0) + 'px');
+});
 let lastDay = S.today();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.today() !== lastDay) { lastDay = S.today(); ui.month = S.thisMonth(); skip.clear(); if (!ui.overlay) render(); } });
 dragToClose();

@@ -15,7 +15,7 @@ window.Store = (() => {
   const addMonths = (m, n) => { const [y, mo] = m.split('-').map(Number); return iso(new Date(y, mo - 1 + n, 1)).slice(0, 7); };
   const daysIn = m => { const [y, mo] = m.split('-').map(Number); return new Date(y, mo, 0).getDate(); };
 
-  const empty = () => ({ v: 1, started: false, demo: false, cats: CATS.map(([id, name, color, b]) => ({ id, name, color, budget: b * 100 })), ops: [], fixed: [], bilan: {} });
+  const empty = () => ({ v: 1, started: false, demo: false, del: {}, cats: CATS.map(([id, name, color, b]) => ({ id, name, color, budget: b * 100 })), ops: [], fixed: [], bilan: {} });
 
   function demo() {
     const s = empty(); s.started = true; s.demo = true;
@@ -53,7 +53,33 @@ window.Store = (() => {
 
   let state, persisted = true;
   try { const raw = JSON.parse(localStorage.getItem(KEY)); state = valid(raw) ? raw : empty(); } catch { state = empty(); persisted = false; }
-  state.bilan = state.bilan || {};
+  state.bilan = state.bilan || {}; state.del = state.del || {};
+  // suppression mémorisée, pour qu'une fusion ne fasse pas réapparaître l'élément
+  const forget = id => { state.del[id] = Date.now(); };
+
+  // fusion de deux appareils : la version la plus récente de chaque élément l'emporte
+  function merge(other) {
+    if (!valid(other)) return false;
+    if (state.demo || !state.started) return load(other);
+    if (other.demo) return 'demo';
+    const del = { ...(other.del || {}) };
+    Object.entries(state.del).forEach(([id, t]) => del[id] = Math.max(t, del[id] || 0));
+    const join = (mine, theirs) => {
+      const m = new Map(mine.map(x => [x.id, x]));
+      theirs.forEach(x => { const a = m.get(x.id); if (!a || (x.u || 0) > (a.u || 0)) m.set(x.id, x); });
+      return [...m.values()].filter(x => !(x.id in del) || del[x.id] < (x.u || 0));
+    };
+    const before = new Set(state.ops.map(o => o.id));
+    const ops = join(state.ops, other.ops), seen = new Map();
+    // un même fixe validé sur les deux appareils ne compte qu'une fois par mois
+    state.ops = ops.sort((a, b) => (b.u || 0) - (a.u || 0)).filter(o => { if (!o.fixed) return true; const k = o.fixed + o.date.slice(0, 7); if (seen.has(k)) return false; seen.set(k, 1); return true; });
+    state.fixed = join(state.fixed, other.fixed);
+    state.cats = join(state.cats, other.cats);
+    state.bilan = { ...(other.bilan || {}), ...state.bilan };
+    state.del = del; save();
+    return { added: state.ops.filter(o => !before.has(o.id)).length };
+  }
+  function load(obj) { if (!valid(obj)) return false; state = obj; state.started = true; state.bilan = state.bilan || {}; state.del = state.del || {}; save(); return true; }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); persisted = true; } catch { persisted = false; } };
 
   // calculs
@@ -77,10 +103,9 @@ window.Store = (() => {
 
   return {
     get s() { return state; }, get persisted() { return persisted; },
-    save, uid, today, thisMonth, addMonths, daysIn, pad, iso, spent, earned, left, carry, byCat, cat, inMonth, pendingFixed, firstMonth, refund,
+    save, uid, today, thisMonth, addMonths, daysIn, pad, iso, spent, earned, left, carry, byCat, cat, inMonth, pendingFixed, firstMonth, refund, forget, merge, load,
     startEmpty() { state = empty(); state.started = true; save(); },
     startDemo() { state = demo(); save(); },
     reset() { state = empty(); save(); },
-    load(obj) { if (!valid(obj)) return false; state = obj; state.started = true; state.bilan = state.bilan || {}; save(); return true; },
   };
 })();
