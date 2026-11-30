@@ -475,12 +475,14 @@ function renderFixes() {
   const m = S.thisMonth(), pend = S.pendingFixed(m), pick = pend.filter(f => !skip.has(f.id)), sum = pick.reduce((s, f) => s + f.amount, 0);
   overlay.innerHTML = `<header>${closeBtn}</header>
     <div class="pad in" style="padding-top:8px;padding-bottom:20px">${pend.length ? `<h1 style="font-size:clamp(32px,5.4dvh,44px)">${mName(m)}<br>${+S.today().slice(8) <= 10 ? 'commence.' : 'en cours.'}</h1><p class="soft" style="font-size:18px;margin-top:10px">On valide les fixes ?</p>` : `<h1 style="font-size:clamp(32px,5.4dvh,44px)">${S.s.fixed.length ? 'Tout est<br>à jour.' : 'Dépenses<br>fixes.'}</h1><p class="soft" style="font-size:18px;margin-top:10px">${S.s.fixed.length ? `Les fixes ${deM(m)} sont ajoutés.` : 'Loyer, abonnements : ajoute-les une fois.'}</p>`}</div>
-    <div class="scroll">${[...S.s.fixed].sort((a, b) => a.day - b.day).map(f => { const done = !pend.includes(f), off = skip.has(f.id), c = S.cat(f.cat);
+    <div class="scroll" style="flex:0 1 auto">${[...S.s.fixed].sort((a, b) => a.day - b.day).map(f => { const done = !pend.includes(f), off = skip.has(f.id), c = S.cat(f.cat);
       return `<div class="row in" style="padding:0 28px;min-height:60px;opacity:${off ? .38 : 1}">
         <button data-toggle="${esc(f.id)}" ${done ? 'disabled' : ''} aria-pressed="${!off}" aria-label="${done ? 'Déjà ajoutée' : 'Inclure ' + esc(f.name)}" style="width:26px;height:44px;margin-right:2px;display:grid;place-items:center">${done ? `<span class="green">${icon('check')}</span>` : `<i class="dot" style="background:${off ? 'transparent' : c.color};box-shadow:0 0 0 2px ${c.color}"></i>`}</button>
         <button class="grow" data-edit="${esc(f.id)}" style="text-align:left"><span class="t ell" style="display:block;font-size:18px;font-weight:700">${esc(f.name)}</span><span class="muted">Le ${f.day} · ${esc(c.name)}</span></button>
         <button data-edit="${esc(f.id)}" style="font-size:24px;font-weight:700;min-height:44px">${money(f.amount)}</button></div>`; }).join('')}
       ${pend.length ? '<p class="muted center in" style="padding-top:14px">Touche une ligne pour la modifier, le point pour l’ignorer.</p>' : ''}</div>
+    ${S.s.fixed.length ? `<div class="row between pad in" style="flex:none;padding-top:12px;padding-bottom:16px"><span class="soft" style="font-size:16px">Total par mois</span><strong style="font-size:34px;font-weight:750;white-space:nowrap">${money(S.s.fixed.reduce((s, f) => s + f.amount, 0))}</strong></div>` : ''}
+    <div style="flex:1"></div>
     ${pick.length ? `<button class="cta in" data-add>Ajouter ${pick.length > 1 ? 'les ' + pick.length : 'la dépense'} · ${money(sum)}</button>` : ''}
     <button class="sub in" data-new>Nouvelle dépense fixe</button>`;
   $('[data-close]', overlay).onclick = closeOverlay;
