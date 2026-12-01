@@ -246,6 +246,15 @@ function renderHome() {
 }
 
 /* ---------- stats ---------- */
+// Dégradé de bord de la charte : la couleur reste au cœur de l'anneau et s'éclaire vers les deux arêtes.
+const mix = (a, b, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+function ringGradient(color, i) {
+  const pale = [1, 3, 5].reduce((s, j, k) => s + parseInt(color.slice(j, j + 2), 16) * [.21, .72, .07][k], 0) > 215; // teinte très claire : on creuse le cœur
+  const core = pale ? mix(color, '#6f7384', .34) : color;
+  const rim = k => mix(color, '#ffffff', k);
+  const stops = [[98.5, rim(.75)], [102.5, rim(.36)], [110, core], [118, core], [125.5, rim(.24)], [129.5, rim(.58)]];
+  return `<radialGradient id="dg${i}" gradientUnits="userSpaceOnUse" cx="135" cy="135" r="135">${stops.map(([r, c]) => `<stop offset="${(r / 135).toFixed(4)}" stop-color="${c}"/>`).join('')}</radialGradient>`;
+}
 function renderStats() {
   view.dataset.screen = 'stats';
   const wide = ui.stats === 'six';
@@ -261,7 +270,7 @@ function renderStats() {
   const R = 114, C = 2 * Math.PI * R;
   view.innerHTML = `<header class="in"><h1>Stats</h1><div class="tabs"><button data-s="month" aria-pressed="${!wide}">Mois</button><button data-s="six" aria-pressed="${wide}">6 mois</button></div></header>
     <div class="scroll"><p class="muted pad in">${wide && months.length > 1 ? `${mLabel(months[0])} à ${mLabel(ui.month).toLowerCase()}` : mLabel(ui.month)}</p>
-    ${total ? `<div class="donut in"><svg viewBox="0 0 270 270" aria-hidden="true">${rows.map(r => `<circle data-id="${esc(r.id)}" cx="135" cy="135" r="${R}" stroke="${r.color}"/>`).join('')}</svg>
+    ${total ? `<div class="donut in"><svg viewBox="0 0 270 270" aria-hidden="true"><defs>${rows.map((r, i) => ringGradient(r.color, i)).join('')}</defs>${rows.map((r, i) => `<circle data-id="${esc(r.id)}" cx="135" cy="135" r="${R}" stroke="url(#dg${i})"/>`).join('')}</svg>
       <div class="mid"><p class="big" id="mid"></p><p class="muted" id="midl"></p></div></div>
     <div class="legend">${rows.map(r => `<button class="item in" data-id="${esc(r.id)}"><i class="sq" style="background:${r.color}"></i><span class="grow t ell">${esc(r.name)}</span><span class="p">${Math.round(r.v / total * 100)}${NB}%</span><span class="a">${money(r.v, { dec: false })}</span></button>`).join('')}
       ${ui.allCats && all.length > 5 ? '<button class="item in" data-less><span class="muted">Réduire</span></button>' : ''}</div>
