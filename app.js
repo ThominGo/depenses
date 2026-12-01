@@ -139,40 +139,61 @@ function render(quiet) {
 
 /* ---------- courbe ---------- */
 function curve(el, key, months, active, onPick) {
-  const vals = months.map(m => Math.max(0, S.spent(m)));
-  const have = vals.filter((v, i) => months[i] >= S.firstMonth());
-  const lo = Math.min(...(have.length ? have : [0])), hi = Math.max(...have, 1);
-  const X = i => 40 + i * 62.6;
+  const n = months.length, j = Math.max(0, months.findIndex(m => m >= S.firstMonth())); // j : premier mois avec des données
+  const spent = months.map(m => Math.max(0, S.spent(m))), earned = months.map(m => Math.max(0, S.earned(m)));
+  const have = [...spent.slice(j), ...earned.slice(j)];
+  const lo = Math.min(...have), hi = Math.max(...have, 1);
+  const step = n > 1 ? 313 / (n - 1) : 0, X = i => n > 1 ? 40 + i * step : 196.5, hitW = n > 1 ? step : 313;
   const Y = v => hi === lo ? 96 : 130 - Math.max(0, (v - lo) / (hi - lo)) * 78;
-  el.innerHTML = `<svg class="chart" viewBox="0 0 393 184" role="img" aria-label="Dépenses des six derniers mois">
-    <defs><linearGradient id="g${key}" x1="0" y1="40" x2="0" y2="156" gradientUnits="userSpaceOnUse"><stop stop-color="#ff078b" stop-opacity=".38"/><stop offset="1" stop-color="#ff078b" stop-opacity="0"/></linearGradient></defs>
-    <path class="area" fill="url(#g${key})"/><path class="line" fill="none" stroke="#ff078b" stroke-width="3" stroke-linecap="round"/>
-    <circle class="halo" r="7" fill="#fff"/><circle class="core" r="4" fill="#ff078b"/>
-    ${months.map((m, i) => `<text class="val${m === active ? ' on' : ''}" x="${X(i)}"></text><text class="${m === active ? 'on' : ''}" x="${X(i)}" y="178">${SHORT[+m.slice(5) - 1]}</text><rect class="hit" x="${X(i) - 31}" y="0" width="62" height="184" data-m="${m}" tabindex="0" role="button" aria-label="${mName(m)} : ${money(vals[i])}"/>`).join('')}
+  const series = [{ k: 'inc', color: '#1fe58a', vals: earned, fill: .22 }, { k: 'exp', color: '#ff078b', vals: spent, fill: .34 }];
+  el.innerHTML = `<svg class="chart" viewBox="0 0 393 184" role="img" aria-label="Gagné et dépensé, mois par mois">
+    <defs>${series.map(r => `<linearGradient id="g${key}${r.k}" x1="0" y1="40" x2="0" y2="156" gradientUnits="userSpaceOnUse"><stop stop-color="${r.color}" stop-opacity="${r.fill}"/><stop offset="1" stop-color="${r.color}" stop-opacity="0"/></linearGradient>`).join('')}</defs>
+    ${series.map(r => `<path class="area" data-s="${r.k}" fill="url(#g${key}${r.k})"/>`).join('')}${series.map(r => `<path class="line" data-s="${r.k}" fill="none" stroke="${r.color}" stroke-width="3" stroke-linecap="round"/>`).join('')}
+    ${series.map(r => `<circle class="halo" data-s="${r.k}" r="7" fill="#fff"/><circle class="core" data-s="${r.k}" r="4" fill="${r.color}"/>`).join('')}
+    ${months.map((m, i) => `${series.map(r => `<text class="val ${r.k}${m === active ? ' on' : ''}" x="${X(i)}"></text>`).join('')}<text class="${m === active ? 'on' : ''}" x="${X(i)}" y="178">${SHORT[+m.slice(5) - 1]}</text><rect class="hit" x="${X(i) - hitW / 2}" y="0" width="${hitW}" height="184" data-m="${m}" tabindex="0" role="button" aria-label="${mName(m)} : ${money(earned[i])} gagnés, ${money(spent[i])} dépensés"/>`).join('')}
   </svg>`;
-  const line = $('.line', el), area = $('.area', el), halo = $('.halo', el), core = $('.core', el), labels = $$('.val', el), ai = Math.max(0, months.indexOf(active));
-  const prevX = memo[key + 'x']?.[0] ?? X(ai);
-  tween(key, [...vals.map(Y), ...vals, X(ai)], 950, v => {
-    const y = v.slice(0, 6), n = v.slice(6, 12);
-    let d = `M${X(0)} ${y[0]}`;
-    for (let i = 1; i < 6; i++) { const c = (X(i - 1) + X(i)) / 2; d += ` C${c} ${y[i - 1]} ${c} ${y[i]} ${X(i)} ${y[i]}`; }
-    line.setAttribute('d', d); area.setAttribute('d', `${d} L${X(5)} 156 L${X(0)} 156Z`);
-    labels.forEach((t, i) => { t.setAttribute('y', y[i] - 16); t.textContent = months[i] >= S.firstMonth() ? group(Math.round(n[i] / 100)) : ''; });
-    const px = v[12], seg = Math.min(4, Math.max(0, Math.floor((px - 40) / 62.6)));
-    const t = (px - X(seg)) / 62.6;
-    // le point suit la courbe (Bézier à poignées horizontales)
-    let a = 0, b = 1; for (let k = 0; k < 18; k++) { const m = (a + b) / 2, u = 1 - m; const bx = u * u * u * 0 + 3 * u * u * m * .5 + 3 * u * m * m * .5 + m * m * m; bx < t ? a = m : b = m; }
-    const m = (a + b) / 2, py = y[seg] + (y[seg + 1] - y[seg]) * m * m * (3 - 2 * m);
-    [halo, core].forEach(c => { c.setAttribute('cx', px); c.setAttribute('cy', py); });
-  }, [...vals.map(() => 150), ...vals.map(() => 0), prevX]);
-  memo[key + 'x'] = [X(ai)];
+  const ai = months.indexOf(active), q = (k, c) => $(`.${c}[data-s="${k}"]`, el);
+  const labels = series.map(r => $$(`.val.${r.k}`, el));
+  const targetX = X(Math.max(0, ai)), memoKey = key + n;
+  const prevX = memo[memoKey + 'x']?.[0] ?? targetX;
+  // hauteur de la courbe à l'abscisse px (Bézier à poignées horizontales)
+  const yAt = (y, px) => {
+    if (n < 2) return y[0];
+    const seg = Math.min(n - 2, Math.max(0, Math.floor((px - 40) / step))), t = (px - X(seg)) / step;
+    let a = 0, b = 1; for (let k = 0; k < 18; k++) { const m = (a + b) / 2, u = 1 - m; const bx = 3 * u * u * m * .5 + 3 * u * m * m * .5 + m * m * m; bx < t ? a = m : b = m; }
+    const m = (a + b) / 2; return y[seg] + (y[seg + 1] - y[seg]) * m * m * (3 - 2 * m);
+  };
+  const target = [...earned.map(Y), ...spent.map(Y), ...earned, ...spent, targetX];
+  tween(memoKey, target, 950, v => {
+    const ys = [v.slice(0, n), v.slice(n, 2 * n)], ns = [v.slice(2 * n, 3 * n), v.slice(3 * n, 4 * n)], px = v[4 * n];
+    series.forEach((r, k) => {
+      const y = ys[k];
+      let d = `M${X(j)} ${y[j]}`;
+      for (let i = j + 1; i < n; i++) { const c = (X(i - 1) + X(i)) / 2; d += ` C${c} ${y[i - 1]} ${c} ${y[i]} ${X(i)} ${y[i]}`; }
+      q(r.k, 'line').setAttribute('d', d); q(r.k, 'area').setAttribute('d', `${d} L${X(n - 1)} 156 L${X(j)} 156Z`);
+      [q(r.k, 'halo'), q(r.k, 'core')].forEach(c => { c.setAttribute('cx', px); c.setAttribute('cy', yAt(y, px)); c.style.display = ai < 0 ? 'none' : ''; });
+      // la valeur la plus haute s'écrit au-dessus de son point, l'autre en dessous
+      labels[k].forEach((t, i) => {
+        const o = ys[1 - k][i], above = y[i] < o || (y[i] === o && k === 0);
+        t.setAttribute('y', above ? y[i] - 14 : y[i] + 23); t.textContent = i >= j && (series[k].vals[i] || months[i] === active) ? group(Math.round(ns[k][i] / 100)) : '';
+      });
+    });
+  }, [...months.map(() => 150), ...months.map(() => 150), ...months.map(() => 0), ...months.map(() => 0), prevX]);
+  memo[memoKey + 'x'] = [targetX];
   if (!reduced.matches) {
-    line.setAttribute('pathLength', 1);
-    line.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 1300, easing: 'cubic-bezier(.6,0,.2,1)' });
-    area.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400, easing: 'ease-in' });
-    [halo, core].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }], { duration: 1300 }));
+    $$('.line', el).forEach(line => { line.setAttribute('pathLength', 1); line.animate([{ strokeDasharray: '1 1', strokeDashoffset: 1 }, { strokeDasharray: '1 1', strokeDashoffset: 0 }], { duration: 1300, easing: 'cubic-bezier(.6,0,.2,1)' }); });
+    $$('.area', el).forEach(a => a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400, easing: 'ease-in' }));
+    $$('.halo,.core', el).forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }], { duration: 1300 }));
   }
   $$('.hit', el).forEach(r => { const pick = () => onPick(r.dataset.m); r.onclick = pick; r.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }; });
+}
+// Le graphique de l'accueil commence en septembre 2026, puis garde les six derniers mois.
+const CHART_START = '2026-09';
+function homeMonths(m) {
+  if (m < CHART_START) return six(m);
+  const now = S.thisMonth(), end = m > S.addMonths(now, -6) ? now : m;
+  const list = six(end).filter(x => x >= CHART_START);
+  return list.length ? list : [m];
 }
 const six = end => [-5, -4, -3, -2, -1, 0].map(k => S.addMonths(end, k));
 
@@ -197,7 +218,7 @@ function renderHome() {
       <p class="muted">${c ? `dont ${money(c, { dec: false })} reportés ${deM(p)}` : '&nbsp;'}</p></div>
     <div class="row between pad in"><div class="stat"><p class="muted">Gagné</p><p class="v green" data-key="earned" data-round="1" data-sign="1" data-count="${e}"></p></div>
       <div class="stat" style="text-align:right"><p class="muted">Dépensé</p><p class="v pink" data-key="spent" data-round="1" data-count="${-s}"></p></div></div>
-    <div class="in"><div class="row between pad"><h2>Tes dépenses par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })}</span>` : ''}</div><div class="curve"></div></div>
+    <div class="in"><div class="row between pad"><h2>Mois par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })} dépensés</span>` : ''}</div><div class="curve"></div></div>
     <div class="row between pad in"><button class="link" data-bilan>Bilan du mois ${icon('right')}</button><button class="link" data-fixes>${pend ? '<i class="badge"></i>' : ''}Dépenses fixes ${icon('right')}</button></div>
     <aside class="desk recent in"><div class="row between pad"><h2>Dernières opérations</h2><button class="link" data-all>Tout voir ${icon('right')}</button></div>${S.inMonth(m).sort(byDate).slice(0, 8).map(o => opRow(o, false)).join('') || '<p class="note">Rien ce mois-ci. Touche N pour ajouter une dépense.</p>'}${pend ? `<button class="link pad" data-fixes2><i class="badge"></i>${pend} dépense${pend > 1 ? 's' : ''} fixe${pend > 1 ? 's' : ''} à valider</button>` : ''}</aside>
   </div>`;
@@ -205,7 +226,7 @@ function renderHome() {
   $('[data-fixes2]', view)?.addEventListener('click', () => openOverlay('fixes'));
   $$('.recent [data-o]', view).forEach(b => b.onclick = () => openEntry(S.s.ops.find(o => o.id === b.dataset.o)));
   counts(view);
-  curve($('.curve', view), 'home', six(m > S.addMonths(S.thisMonth(), -6) ? S.thisMonth() : m), m, mm => { if (mm < S.firstMonth() || mm === ui.month) return; ui.month = mm; Glow.bump(); render(true); });
+  curve($('.curve', view), 'home', homeMonths(m), m, mm => { if (mm < S.firstMonth() || mm === ui.month) return; ui.month = mm; Glow.bump(); render(true); });
   $('[data-month]', view).onclick = pickMonth;
   $('[data-settings]', view).onclick = () => openOverlay('settings');
   $('[data-bilan]', view).onclick = () => openOverlay('bilan');
