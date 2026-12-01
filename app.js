@@ -257,7 +257,7 @@ function ringGradient(color, i) {
   return `<radialGradient id="dg${i}" gradientUnits="userSpaceOnUse" cx="135" cy="135" r="135">${stops.map(([r, c]) => `<stop offset="${(r / 135).toFixed(4)}" stop-color="${c}"/>`).join('')}</radialGradient>`;
 }
 // Part d'anneau aux quatre coins arrondis. from et span en fraction de tour.
-const CORNER = 12;
+const CORNER = 6;
 function sector(from, span, rIn, rOut, gap) {
   const T = 2 * Math.PI, f = n => n.toFixed(2), P = (r, a) => `${f(135 + r * Math.cos(a))} ${f(135 + r * Math.sin(a))}`;
   const ring = r => `M${f(135 + r)} 135A${r} ${r} 0 1 1 ${f(135 - r)} 135A${r} ${r} 0 1 1 ${f(135 + r)} 135Z`;
