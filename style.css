@@ -64,7 +64,7 @@ header{display:flex;align-items:center;justify-content:space-between;min-height:
 .chart text.on{fill:#fff;font-weight:700;font-size:13px}
 .chart text{transition:fill .4s,font-weight .5s var(--ease)}
 .chart .hit{fill:transparent;cursor:pointer}
-.chart text.val{fill-opacity:.72;paint-order:stroke;stroke:#07070b;stroke-width:3px;stroke-linejoin:round}
+.chart text.val{fill-opacity:.72}
 .chart text.val.exp{fill:#ff078b}.chart text.val.inc{fill:#1fe58a}
 .chart text.val.on{fill-opacity:1}
 
@@ -121,7 +121,7 @@ header{display:flex;align-items:center;justify-content:space-between;min-height:
 .seg-svg{display:block;width:min(270px,34dvh);aspect-ratio:1;margin:10px auto 14px;position:relative}
 .donut{position:relative;width:min(270px,34dvh);margin:10px auto 14px}
 .donut svg{display:block;width:100%;height:auto;transform:rotate(-90deg)}
-.donut circle{fill:none;stroke-width:31;transition:opacity .4s,stroke-width .45s var(--ease);cursor:pointer}
+.donut path{transition:opacity .4s;cursor:pointer}
 .donut .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .donut .big{font-size:clamp(34px,6dvh,46px)}
 .legend .item{min-height:44px;padding-top:2px;padding-bottom:2px;gap:14px;transition:opacity .35s,transform .3s var(--ease)}

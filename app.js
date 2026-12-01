@@ -163,14 +163,16 @@ function curve(el, key, months, active, onPick) {
     let a = 0, b = 1; for (let k = 0; k < 18; k++) { const m = (a + b) / 2, u = 1 - m; const bx = 3 * u * u * m * .5 + 3 * u * m * m * .5 + m * m * m; bx < t ? a = m : b = m; }
     const m = (a + b) / 2; return y[seg] + (y[seg + 1] - y[seg]) * m * m * (3 - 2 * m);
   };
-  const target = [...earned.map(Y), ...spent.map(Y), ...earned, ...spent, targetX];
+  // les mois sans données, au début, restent posés en bas : la courbe part ainsi dès septembre
+  const base = (vals, y0) => vals.map((v, i) => i < j ? y0 : Y(v));
+  const target = [...base(earned, 128), ...base(spent, 133), ...earned, ...spent, targetX];
   tween(memoKey, target, 950, v => {
     const ys = [v.slice(0, n), v.slice(n, 2 * n)], ns = [v.slice(2 * n, 3 * n), v.slice(3 * n, 4 * n)], px = v[4 * n];
     series.forEach((r, k) => {
       const y = ys[k];
-      let d = `M${X(j)} ${y[j]}`;
-      for (let i = j + 1; i < n; i++) { const c = (X(i - 1) + X(i)) / 2; d += ` C${c} ${y[i - 1]} ${c} ${y[i]} ${X(i)} ${y[i]}`; }
-      q(r.k, 'line').setAttribute('d', d); q(r.k, 'area').setAttribute('d', `${d} L${X(n - 1)} 156 L${X(j)} 156Z`);
+      let d = `M${X(0)} ${y[0]}`;
+      for (let i = 1; i < n; i++) { const c = (X(i - 1) + X(i)) / 2; d += ` C${c} ${y[i - 1]} ${c} ${y[i]} ${X(i)} ${y[i]}`; }
+      q(r.k, 'line').setAttribute('d', d); q(r.k, 'area').setAttribute('d', `${d} L${X(n - 1)} 156 L${X(0)} 156Z`);
       [q(r.k, 'halo'), q(r.k, 'core')].forEach(c => { c.setAttribute('cx', px); c.setAttribute('cy', yAt(y, px)); c.style.display = ai < 0 ? 'none' : ''; });
       // la valeur la plus haute s'écrit au-dessus de son point, l'autre en dessous
       labels[k].forEach((t, i) => {
@@ -250,10 +252,23 @@ function renderHome() {
 const mix = (a, b, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 function ringGradient(color, i) {
   const pale = [1, 3, 5].reduce((s, j, k) => s + parseInt(color.slice(j, j + 2), 16) * [.21, .72, .07][k], 0) > 215; // teinte très claire : on creuse le cœur
-  const core = pale ? mix(color, '#6f7384', .34) : color;
+  const core = pale ? mix(color, '#6f7384', .16) : color;
   const rim = k => mix(color, '#ffffff', k);
-  const stops = [[98.5, rim(.75)], [102.5, rim(.36)], [110, core], [118, core], [125.5, rim(.24)], [129.5, rim(.58)]];
+  const stops = [[98.5, rim(.3)], [105, rim(.08)], [111, core], [119, core], [124, rim(.04)], [129.5, rim(.18)]];
   return `<radialGradient id="dg${i}" gradientUnits="userSpaceOnUse" cx="135" cy="135" r="135">${stops.map(([r, c]) => `<stop offset="${(r / 135).toFixed(4)}" stop-color="${c}"/>`).join('')}</radialGradient>`;
+}
+// Part d'anneau aux quatre coins arrondis. from et span en fraction de tour.
+const CORNER = 9;
+function sector(from, span, rIn, rOut, gap) {
+  const T = 2 * Math.PI, f = n => n.toFixed(2), P = (r, a) => `${f(135 + r * Math.cos(a))} ${f(135 + r * Math.sin(a))}`;
+  const ring = r => `M${f(135 + r)} 135A${r} ${r} 0 1 1 ${f(135 - r)} 135A${r} ${r} 0 1 1 ${f(135 + r)} 135Z`;
+  if (!gap && span > .9999) return ring(rOut) + ring(rIn);
+  const a0 = from * T + gap / 2, a1 = (from + span) * T - gap / 2, w = a1 - a0;
+  if (w <= .002) return '';
+  const h = Math.sin(Math.min(w, Math.PI) / 2), c = Math.min(CORNER, (rOut - rIn) / 2, .98 * rIn * h / Math.max(.01, 1 - h));
+  const o = Math.asin(c / (rOut - c)), i = Math.asin(c / (rIn + c)), eo = (rOut - c) * Math.cos(o), ei = (rIn + c) * Math.cos(i);
+  const arc = (r, big, sweep, p) => `A${f(r)} ${f(r)} 0 ${big} ${sweep} ${p}`;
+  return `M${P(rOut, a0 + o)}${arc(rOut, +(w - 2 * o > Math.PI), 1, P(rOut, a1 - o))}${arc(c, 0, 1, P(eo, a1))}L${P(ei, a1)}${arc(c, 0, 1, P(rIn, a1 - i))}${arc(rIn, +(w - 2 * i > Math.PI), 0, P(rIn, a0 + i))}${arc(c, 0, 1, P(ei, a0))}L${P(eo, a0)}${arc(c, 0, 1, P(rOut, a0 + o))}Z`;
 }
 function renderStats() {
   view.dataset.screen = 'stats';
@@ -267,10 +282,10 @@ function renderStats() {
   const rows = head.map(([id, v]) => ({ id, v, name: S.cat(id).name, color: S.cat(id).color }));
   if (!expanded) rows.push({ id: '_rest', v: all.slice(4).reduce((s, [, v]) => s + v, 0), name: `${all.length - 4} autres`, color: '#5c6070' });
   if (ui.sel && !rows.some(r => r.id === ui.sel)) ui.sel = null;
-  const R = 114, C = 2 * Math.PI * R;
+  const R = 114;
   view.innerHTML = `<header class="in"><h1>Stats</h1><div class="tabs"><button data-s="month" aria-pressed="${!wide}">Mois</button><button data-s="six" aria-pressed="${wide}">6 mois</button></div></header>
     <div class="scroll"><p class="muted pad in">${wide && months.length > 1 ? `${mLabel(months[0])} à ${mLabel(ui.month).toLowerCase()}` : mLabel(ui.month)}</p>
-    ${total ? `<div class="donut in"><svg viewBox="0 0 270 270" aria-hidden="true"><defs>${rows.map((r, i) => ringGradient(r.color, i)).join('')}</defs>${rows.map((r, i) => `<circle data-id="${esc(r.id)}" cx="135" cy="135" r="${R}" stroke="url(#dg${i})"/>`).join('')}</svg>
+    ${total ? `<div class="donut in"><svg viewBox="0 0 270 270" aria-hidden="true"><defs>${rows.map((r, i) => ringGradient(r.color, i)).join('')}</defs>${rows.map((r, i) => `<path data-id="${esc(r.id)}" fill="url(#dg${i})" fill-rule="evenodd"/>`).join('')}</svg>
       <div class="mid"><p class="big" id="mid"></p><p class="muted" id="midl"></p></div></div>
     <div class="legend">${rows.map(r => `<button class="item in" data-id="${esc(r.id)}"><i class="sq" style="background:${r.color}"></i><span class="grow t ell">${esc(r.name)}</span><span class="p">${Math.round(r.v / total * 100)}${NB}%</span><span class="a">${money(r.v, { dec: false })}</span></button>`).join('')}
       ${ui.allCats && all.length > 5 ? '<button class="item in" data-less><span class="muted">Réduire</span></button>' : ''}</div>
@@ -278,27 +293,32 @@ function renderStats() {
     : '<p class="note in" style="padding-top:60px;text-align:center">Aucune dépense sur cette période.<br>Ajoute ta première avec le bouton +.</p>'}</div>`;
   $$('[data-s]', view).forEach(b => b.onclick = () => { ui.stats = b.dataset.s; ui.sel = null; Glow.bump(.6); render(true); });
   if (!total) return;
-  const circles = $$('circle', view), keys = rows.map(r => r.id);
+  const parts = $$('.donut path', view), keys = rows.map(r => r.id);
   const target = []; let acc = 0; rows.forEach(r => { const f = r.v / total; target.push(acc, f); acc += f; });
   const prev = memo.donutKeys || [], from = [];
   keys.forEach((k, i) => { const j = prev.indexOf(k); j >= 0 && memo.donut && !memo.donutFresh ? from.push(memo.donut[j * 2], memo.donut[j * 2 + 1]) : from.push(target[i * 2], 0); });
   const first = view.dataset.donut !== '1';
   delete memo.donut; memo.donutKeys = keys;
-  tween('donut', target, 1100, v => circles.forEach((c, i) => {
-    const len = Math.max(0, v[i * 2 + 1] * C - (rows.length > 1 ? 5 : 0));
-    c.setAttribute('stroke-dasharray', `${len} ${C - len}`); c.setAttribute('stroke-dashoffset', -v[i * 2] * C);
-  }), first ? target.map((x, i) => i % 2 ? 0 : x * .3) : from);
+  // position des parts et épaisseur (la part choisie s'élargit) s'animent séparément
+  let pos = [], grow = rows.map(() => 0);
+  const draw = () => pos.length && parts.forEach((p, i) => {
+    const e = 3.5 * (grow[i] || 0);
+    p.setAttribute('d', sector(pos[i * 2], pos[i * 2 + 1], R - 15.5 - e, R + 15.5 + e, rows.length > 1 ? 5 / R : 0));
+  });
+  tween('donut', target, 1100, v => { pos = v; draw(); }, first ? target.map((x, i) => i % 2 ? 0 : x * .3) : from);
+  delete memo.grow;
   const mid = (fresh) => {
     const r = rows.find(x => x.id === ui.sel);
     count($('#mid', view), 'mid', r ? r.v : total, { big: true, dec: false });
     $('#midl', view).textContent = r ? r.name : 'dépensés';
     $('.legend', view).classList.toggle('sel', !!r);
     $$('.legend [data-id]', view).forEach(b => b.classList.toggle('on', b.dataset.id === ui.sel));
-    circles.forEach(c => { c.style.opacity = !r || c.dataset.id === ui.sel ? 1 : .22; c.style.strokeWidth = r && c.dataset.id === ui.sel ? 38 : 31; });
+    parts.forEach(c => { c.style.opacity = !r || c.dataset.id === ui.sel ? 1 : .22; });
+    tween('grow', rows.map(x => x === r ? 1 : 0), 450, v => { grow = v; draw(); });
   };
   mid();
   const pick = id => { if (id === '_rest') { ui.allCats = true; ui.sel = null; return render(true); } ui.sel = ui.sel === id ? null : id; mid(); };
-  circles.forEach(c => c.onclick = () => pick(c.dataset.id));
+  parts.forEach(c => c.onclick = () => pick(c.dataset.id));
   $$('.legend [data-id]', view).forEach(b => b.onclick = () => { const id = b.dataset.id; if (id === '_rest') return pick(id); ui.detail = { id, months }; openOverlay('cat'); });
   $('[data-less]', view)?.addEventListener('click', () => { ui.allCats = false; ui.sel = null; render(true); });
 }
