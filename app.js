@@ -197,6 +197,18 @@ function homeMonths(m) {
 }
 const six = end => [-5, -4, -3, -2, -1, 0].map(k => S.addMonths(end, k));
 
+// Moyenne mise de côté sur les mois terminés (depuis septembre 2026), mois sans opération exclus.
+function avgSaved() {
+  const now = S.thisMonth(), list = [];
+  for (let m = CHART_START; m < now; m = S.addMonths(m, 1)) if (S.inMonth(m).length) list.push(m);
+  return list.length ? { n: list.length, v: Math.round(list.reduce((s, m) => s + S.earned(m) - S.spent(m), 0) / list.length) } : null;
+}
+function avgRow() {
+  const a = avgSaved(); if (!a) return '';
+  return `<div class="row between pad avg"><div><p class="t">Économies en moyenne</p><p class="muted">sur ${a.n} mois passé${a.n > 1 ? 's' : ''}</p></div>
+    <p class="v ${a.v <= -50 ? 'pink' : 'green'}">${money(a.v, { sign: true, dec: false })}<small> / mois</small></p></div>`;
+}
+
 /* ---------- accueil ---------- */
 function monthButton() { return `<button class="month in" data-month>${mLabel(ui.month)} ${icon('down')}</button>`; }
 function pickMonth() {
@@ -218,7 +230,7 @@ function renderHome() {
       <p class="muted">${c ? `dont ${money(c, { dec: false })} reportés ${deM(p)}` : '&nbsp;'}</p></div>
     <div class="row between pad in"><div class="stat"><p class="muted">Gagné</p><p class="v green" data-key="earned" data-round="1" data-sign="1" data-count="${e}"></p></div>
       <div class="stat" style="text-align:right"><p class="muted">Dépensé</p><p class="v pink" data-key="spent" data-round="1" data-count="${-s}"></p></div></div>
-    <div class="in"><div class="row between pad"><h2>Mois par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })} dépensés</span>` : ''}</div><div class="curve"></div></div>
+    <div class="in"><div class="row between pad"><h2>Mois par mois</h2>${hasPrev ? `<span class="${diff <= 0 ? 'green' : 'pink'}" style="font-weight:700;font-size:15px">${money(diff, { sign: true, dec: false })} dépensés</span>` : ''}</div><div class="curve"></div>${avgRow()}</div>
     <div class="row between pad in"><button class="link" data-bilan>Bilan du mois ${icon('right')}</button><button class="link" data-fixes>${pend ? '<i class="badge"></i>' : ''}Dépenses fixes ${icon('right')}</button></div>
     <aside class="desk recent in"><div class="row between pad"><h2>Dernières opérations</h2><button class="link" data-all>Tout voir ${icon('right')}</button></div>${S.inMonth(m).sort(byDate).slice(0, 8).map(o => opRow(o, false)).join('') || '<p class="note">Rien ce mois-ci. Touche N pour ajouter une dépense.</p>'}${pend ? `<button class="link pad" data-fixes2><i class="badge"></i>${pend} dépense${pend > 1 ? 's' : ''} fixe${pend > 1 ? 's' : ''} à valider</button>` : ''}</aside>
   </div>`;

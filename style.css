@@ -58,6 +58,7 @@ header{display:flex;align-items:center;justify-content:space-between;min-height:
 .hero .big{font-size:clamp(68px,13dvh,108px);margin-top:4px}
 .hero .big.long{font-size:clamp(54px,10dvh,80px)}
 .stat .v{font-size:32px;font-weight:700;margin-top:2px;white-space:nowrap}
+.avg{margin-top:clamp(8px,2dvh,18px)}.avg .t{font-size:15px;font-weight:600}.avg .v{font-size:24px;font-weight:700;white-space:nowrap}.avg .v small{font-size:13px;font-weight:500;color:var(--w45)}
 .chart{display:block;width:100%;height:auto;overflow:visible}
 .chart text{fill:var(--w45);font-size:12px;font-weight:500;text-anchor:middle}
 .chart text.on{fill:#fff;font-weight:700;font-size:13px}
@@ -227,5 +228,5 @@ header{display:flex;align-items:center;justify-content:space-between;min-height:
   .grab{visibility:hidden}
   #toast{top:24px}
 }
-@media (max-height:700px) and (max-width:959px){h1{font-size:28px}.stat .v{font-size:26px}.pad-keys button{font-size:27px}.home .hide-short{display:none}}
+@media (max-height:700px) and (max-width:959px){h1{font-size:28px}.stat .v{font-size:26px}.pad-keys button{font-size:27px}.home .hide-short{display:none}.avg{margin-top:4px}.avg .muted{display:none}.avg .v{font-size:20px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
